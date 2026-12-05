@@ -8,6 +8,7 @@ import Clinic from "src/models/clicknic/Clinic";
 import Volunteer from "src/models/clicknic/Volunteer";
 import Village from "src/models/clicknic/Village";
 import Patient from "src/models/clicknic/Patient";
+import Wati from "src/utils/Wati";
 
 /**
  * Public "ground team" form API. No admin login: a volunteer registers once
@@ -17,6 +18,10 @@ import Patient from "src/models/clicknic/Patient";
  */
 
 const TOKEN_HEADER = "x-volunteer-token";
+const SEVAK_WELCOME_TEMPLATE = "matr_shakti_welcome";
+const SEVAK_WELCOME_NAME_PARAM =
+	process.env.WATI_SEVAK_WELCOME_NAME_PARAM || "name";
+const wati = new Wati();
 
 /** Keep the last 10 digits; Indian mobiles start with 6-9. */
 const normalizePhone = (raw: string) => {
@@ -116,6 +121,25 @@ export default createElysia({ prefix: schema.meta.name }).guard(
 							token: randomUUID(),
 							last_active_at: new Date(),
 						});
+
+						void wati
+							.sendTemplateMessage({
+								phone,
+								templateName: SEVAK_WELCOME_TEMPLATE,
+								broadcastName: "sevak_welcome",
+								parameters: [
+									{
+										name: SEVAK_WELCOME_NAME_PARAM,
+										value: volunteer.name,
+									},
+								],
+							})
+							.catch((err) => {
+								console.error(
+									"Failed to send Sevak welcome WATI template:",
+									err,
+								);
+							});
 					}
 
 					return R("स्वागत है", {
