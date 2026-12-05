@@ -18,8 +18,8 @@ import Wati from "src/utils/Wati";
  */
 
 const TOKEN_HEADER = "x-volunteer-token";
-const WELCOME_TEMPLATE = "matrshakti_welcome";
-const WELCOME_NAME_PARAM = process.env.WATI_WELCOME_NAME_PARAM || "name";
+/** WATI template (no variables) sent to each new beneficiary. */
+const WELCOME_TEMPLATE = "matrushakti_v2";
 const wati = new Wati();
 
 /** Keep the last 10 digits; Indian mobiles start with 6-9. */
@@ -256,7 +256,6 @@ export default createElysia({ prefix: schema.meta.name }).guard(
 						.sendTemplateMessage({
 							phone,
 							templateName: WELCOME_TEMPLATE,
-							parameters: [{ name: WELCOME_NAME_PARAM, value: name }],
 						})
 						.catch((err) => {
 							console.error("Failed to send WATI welcome to beneficiary:", err);

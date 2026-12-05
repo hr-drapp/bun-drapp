@@ -203024,8 +203024,7 @@ var Wati_default = Wati;
 
 // src/api/public/ground/ground.routes.ts
 var TOKEN_HEADER = "x-volunteer-token";
-var WELCOME_TEMPLATE = "matrshakti_welcome";
-var WELCOME_NAME_PARAM = process.env.WATI_WELCOME_NAME_PARAM || "name";
+var WELCOME_TEMPLATE = "matrushakti_v2";
 var wati = new Wati_default;
 var normalizePhone2 = (raw) => {
   const digits = `${raw ?? ""}`.replace(/\D/g, "").slice(-10);
@@ -203182,8 +203181,7 @@ var ground_routes_default = createElysia({ prefix: ground_schema_default.meta.na
   await Volunteer_default.updateOne({ _id: v._id }, { last_active_at: new Date });
   wati.sendTemplateMessage({
     phone,
-    templateName: WELCOME_TEMPLATE,
-    parameters: [{ name: WELCOME_NAME_PARAM, value: name }]
+    templateName: WELCOME_TEMPLATE
   }).catch((err) => {
     console.error("Failed to send WATI welcome to beneficiary:", err);
   });
