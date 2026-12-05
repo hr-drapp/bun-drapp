@@ -18,7 +18,7 @@ import Wati from "src/utils/Wati";
  */
 
 const TOKEN_HEADER = "x-volunteer-token";
-const SEVAK_WELCOME_TEMPLATE = "matr_shakti_welcome";
+const SEVAK_WELCOME_TEMPLATE = "matrshakti_welcome";
 const SEVAK_WELCOME_NAME_PARAM =
 	process.env.WATI_SEVAK_WELCOME_NAME_PARAM || "name";
 const wati = new Wati();
