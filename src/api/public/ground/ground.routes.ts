@@ -18,9 +18,8 @@ import Wati from "src/utils/Wati";
  */
 
 const TOKEN_HEADER = "x-volunteer-token";
-const SEVAK_WELCOME_TEMPLATE = "matrshakti_welcome";
-const SEVAK_WELCOME_NAME_PARAM =
-	process.env.WATI_SEVAK_WELCOME_NAME_PARAM || "name";
+const WELCOME_TEMPLATE = "matrshakti_welcome";
+const WELCOME_NAME_PARAM = process.env.WATI_WELCOME_NAME_PARAM || "name";
 const wati = new Wati();
 
 /** Keep the last 10 digits; Indian mobiles start with 6-9. */
@@ -121,25 +120,6 @@ export default createElysia({ prefix: schema.meta.name }).guard(
 							token: randomUUID(),
 							last_active_at: new Date(),
 						});
-
-						void wati
-							.sendTemplateMessage({
-								phone,
-								templateName: SEVAK_WELCOME_TEMPLATE,
-								// broadcastName: "sevak_welcome",
-								parameters: [
-									{
-										name: SEVAK_WELCOME_NAME_PARAM,
-										value: volunteer.name,
-									},
-								],
-							})
-							.catch((err) => {
-								console.error(
-									"Failed to send Sevak welcome WATI template:",
-									err,
-								);
-							});
 					}
 
 					return R("स्वागत है", {
@@ -270,6 +250,17 @@ export default createElysia({ prefix: schema.meta.name }).guard(
 						{ _id: v._id },
 						{ last_active_at: new Date() },
 					);
+
+					// WhatsApp greeting to the new beneficiary; never blocks the save.
+					void wati
+						.sendTemplateMessage({
+							phone,
+							templateName: WELCOME_TEMPLATE,
+							parameters: [{ name: WELCOME_NAME_PARAM, value: name }],
+						})
+						.catch((err) => {
+							console.error("Failed to send WATI welcome to beneficiary:", err);
+						});
 
 					const entry = await Patient.findById(created._id)
 						.populate("village")

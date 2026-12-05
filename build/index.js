@@ -203029,8 +203029,8 @@ var Wati_default = Wati;
 
 // src/api/public/ground/ground.routes.ts
 var TOKEN_HEADER = "x-volunteer-token";
-var SEVAK_WELCOME_TEMPLATE = "matrshakti_welcome";
-var SEVAK_WELCOME_NAME_PARAM = process.env.WATI_SEVAK_WELCOME_NAME_PARAM || "name";
+var WELCOME_TEMPLATE = "matrshakti_welcome";
+var WELCOME_NAME_PARAM = process.env.WATI_WELCOME_NAME_PARAM || "name";
 var wati = new Wati_default;
 var normalizePhone2 = (raw) => {
   const digits = `${raw ?? ""}`.replace(/\D/g, "").slice(-10);
@@ -203098,18 +203098,6 @@ var ground_routes_default = createElysia({ prefix: ground_schema_default.meta.na
       phone,
       token: randomUUID(),
       last_active_at: new Date
-    });
-    wati.sendTemplateMessage({
-      phone,
-      templateName: SEVAK_WELCOME_TEMPLATE,
-      parameters: [
-        {
-          name: SEVAK_WELCOME_NAME_PARAM,
-          value: volunteer.name
-        }
-      ]
-    }).catch((err) => {
-      console.error("Failed to send Sevak welcome WATI template:", err);
     });
   }
   return R3("स्वागत है", {
@@ -203197,6 +203185,13 @@ var ground_routes_default = createElysia({ prefix: ground_schema_default.meta.na
     volunteer: v._id
   });
   await Volunteer_default.updateOne({ _id: v._id }, { last_active_at: new Date });
+  wati.sendTemplateMessage({
+    phone,
+    templateName: WELCOME_TEMPLATE,
+    parameters: [{ name: WELCOME_NAME_PARAM, value: name }]
+  }).catch((err) => {
+    console.error("Failed to send WATI welcome to beneficiary:", err);
+  });
   const entry = await Patient_default.findById(created._id).populate("village").lean();
   return R3("मरीज़ जुड़ गया", {
     patient: patientView(entry),
