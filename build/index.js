@@ -203001,23 +203001,18 @@ class Wati {
       const payload = {
         template_name: option.templateName,
         broadcast_name: option.broadcastName || option.templateName,
-        recipients: [
-          {
-            target: whatsappNumber,
-            custom_params: option.parameters || []
-          }
-        ]
+        parameters: option.parameters || []
       };
-      const response = await this.client.post("/api/ext/v3/messageTemplates/send", payload, {
-        headers: {
-          Authorization: this.token,
-          "Content-Type": "application/json"
-        }
+      if (option.channelNumber)
+        payload.channel_number = option.channelNumber;
+      const response = await this.client.post("/api/v1/sendTemplateMessage", payload, {
+        params: { whatsappNumber },
+        headers: { "Content-Type": "application/json" }
       });
-      console.log("WATI response:", response.data);
-      if (!response.data?.success) {
-        throw new Error(JSON.stringify(response.data));
+      if (!response.data?.result) {
+        throw new Error(`WATI rejected template: ${response.data?.info || JSON.stringify(response.data)}`);
       }
+      console.log("WATI template sent:", option.templateName, whatsappNumber);
       return response.data;
     } catch (error) {
       console.error("WATI template error:", error?.response?.data || error?.message || error);

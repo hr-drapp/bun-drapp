@@ -80,36 +80,30 @@ class Wati {
         throw new Error("Invalid WhatsApp number");
       }
 
-      const payload = {
+      // v1 endpoint: the v3 /api/ext/v3/messageTemplates/send path returns 404 on our account.
+      const payload: Record<string, unknown> = {
         template_name: option.templateName,
         broadcast_name: option.broadcastName || option.templateName,
-        recipients: [
-          {
-            target: whatsappNumber,
-            custom_params: option.parameters || [],
-          },
-        ],
+        parameters: option.parameters || [],
       };
+      if (option.channelNumber) payload.channel_number = option.channelNumber;
 
       const response = await this.client.post(
-        "/api/ext/v3/messageTemplates/send",
+        "/api/v1/sendTemplateMessage",
         payload,
         {
-          headers: {
-            Authorization: this.token,
-            "Content-Type": "application/json",
-          },
+          params: { whatsappNumber },
+          headers: { "Content-Type": "application/json" },
         }
       );
 
-      console.log("WATI response:", response.data);
-
-      if (!response.data?.success) {
+      if (!response.data?.result) {
         throw new Error(
-          JSON.stringify(response.data)
+          `WATI rejected template: ${response.data?.info || JSON.stringify(response.data)}`
         );
       }
 
+      console.log("WATI template sent:", option.templateName, whatsappNumber);
       return response.data;
     } catch (error: any) {
       console.error(
