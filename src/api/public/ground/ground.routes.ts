@@ -126,7 +126,7 @@ export default createElysia({ prefix: schema.meta.name }).guard(
 							.sendTemplateMessage({
 								phone,
 								templateName: SEVAK_WELCOME_TEMPLATE,
-								broadcastName: "sevak_welcome",
+								// broadcastName: "sevak_welcome",
 								parameters: [
 									{
 										name: SEVAK_WELCOME_NAME_PARAM,

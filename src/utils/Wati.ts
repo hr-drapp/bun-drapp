@@ -75,44 +75,48 @@ class Wati {
   public async sendTemplateMessage(option: SendTemplateMessageOptions) {
     try {
       const whatsappNumber = normalizeWatiPhone(option.phone);
-      if (!whatsappNumber) {
-        throw new Error("invalid whatsappNumber");
+
+      if (!/^[1-9]\d{9,14}$/.test(whatsappNumber)) {
+        throw new Error("Invalid WhatsApp number");
       }
 
-      const payload: Record<string, unknown> = {
+      const payload = {
         template_name: option.templateName,
         broadcast_name: option.broadcastName || option.templateName,
+        recipients: [
+          {
+            target: whatsappNumber,
+            custom_params: option.parameters || [],
+          },
+        ],
       };
-      if (option.parameters?.length) {
-        payload.parameters = option.parameters;
-      }
-      if (option.channelNumber) {
-        payload.channel_number = option.channelNumber;
-      }
 
-      const request = await this.client.post(
-        "/api/v1/sendTemplateMessage",
+      const response = await this.client.post(
+        "/api/ext/v3/messageTemplates/send",
         payload,
         {
-          params: { whatsappNumber },
           headers: {
+            Authorization: this.token,
             "Content-Type": "application/json",
           },
         }
       );
 
-      if (!request?.status || !request.data) {
-        throw new Error("invalid response");
+      console.log("WATI response:", response.data);
+
+      if (!response.data?.success) {
+        throw new Error(
+          JSON.stringify(response.data)
+        );
       }
 
-      console.log("🚀 ~ Wati ~ sendTemplateMessage ~ data:", request.data);
-      return request.data;
+      return response.data;
     } catch (error: any) {
-      console.log(
-        "error in sending template message: ",
+      console.error(
+        "WATI template error:",
         error?.response?.data || error?.message || error
       );
-      return null;
+      throw error;
     }
   }
 }
