@@ -1,4 +1,6 @@
 import { t } from "elysia";
+import { GROUND_CALL_OUTCOMES } from "src/models/clicknic/GroundPatientCall";
+import { MetaPaginationSchema } from "src/utils/common";
 
 const name = "ground";
 
@@ -32,6 +34,22 @@ const patientSchema = t.Object({
 	gender: t.Optional(t.Number()),
 	village: t.Optional(t.Union([villageSchema, t.String(), t.Null()])),
 	createdAt: t.String(),
+});
+
+const callSchema = t.Object({
+	_id: t.String(),
+	patient: t.Object({
+		_id: t.String(),
+		id: t.Optional(t.Number()),
+		name: t.String(),
+		phone: t.String(),
+	}),
+	outcome: t.Union(GROUND_CALL_OUTCOMES.map((outcome) => t.Literal(outcome))),
+	durationSeconds: t.Optional(t.Number()),
+	note: t.Optional(t.String()),
+	createdAt: t.String(),
+	attemptCount: t.Number(),
+	repeated: t.Boolean(),
 });
 
 const ok = (data: any, description: string) => ({
@@ -94,5 +112,40 @@ export default {
 			`${name} my patients response`,
 		),
 		detail: { operationId: "myPatients" },
+	},
+	recordCall: {
+		body: t.Object({
+			patientId: t.String(),
+			outcome: t.Union(
+				GROUND_CALL_OUTCOMES.map((outcome) => t.Literal(outcome)),
+			),
+			durationSeconds: t.Optional(t.Integer({ minimum: 0, maximum: 86400 })),
+			note: t.Optional(t.String({ maxLength: 500 })),
+		}),
+		response: ok(callSchema, `${name} record call response`),
+		detail: { operationId: "recordPatientCall" },
+	},
+	listCalls: {
+		query: t.Object({
+			page: t.Optional(t.String()),
+			size: t.Optional(t.String()),
+			patientId: t.Optional(t.String()),
+			outcome: t.Optional(
+				t.Union(GROUND_CALL_OUTCOMES.map((outcome) => t.Literal(outcome))),
+			),
+			repeatedOnly: t.Optional(t.String()),
+		}),
+		response: {
+			200: t.Object(
+				{
+					status: t.Boolean(),
+					message: t.String(),
+					data: t.Array(callSchema),
+					meta: MetaPaginationSchema,
+				},
+				{ description: `${name} call history response` },
+			),
+		},
+		detail: { operationId: "listPatientCalls" },
 	},
 };

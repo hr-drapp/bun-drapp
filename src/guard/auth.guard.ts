@@ -109,7 +109,8 @@ export const isAdminAuthenticated = async (
 		const permission =
 			(user as any)?.permissions?.[moduleId]?.ability ??
 			(user.role as any)?.permissions?.[moduleId]?.ability ??
-			(moduleId === `${ModuleId.VILLAGES}`
+			(moduleId === `${ModuleId.VILLAGES}` ||
+			moduleId === `${ModuleId.GROUND_CALLS}`
 				? ((user as any)?.permissions?.[`${ModuleId.PATIENTS}`]?.ability ??
 				  (user.role as any)?.permissions?.[`${ModuleId.PATIENTS}`]?.ability)
 				: undefined);

@@ -27,6 +27,7 @@ export enum ModuleId {
 	IVR_CALL_REQUESTS = 20,
 	WEBHOOK_LOGS = 21,
 	VILLAGES = 22,
+	GROUND_CALLS = 23,
 }
 
 export const FULL_ACCESS_ABILITIES: Ability = [

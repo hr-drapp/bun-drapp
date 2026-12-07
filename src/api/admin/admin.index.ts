@@ -19,6 +19,7 @@ import ivrCallRequestRoutes from "./ivr-call-request/ivr-call-request.routes";
 import ivrBreakRoutes from "./ivr-break/ivr-break.routes";
 import webhookLogRoutes from "./webhook-log/webhook-log.routes";
 import callRoutes from "./call/call.routes";
+import groundCallRoutes from "./ground-call/ground-call.routes";
 /** Admin Routes */
 export const adminRoutes = createElysia({ prefix: "/admin" });
 adminRoutes.use(authRoutes);
@@ -58,6 +59,9 @@ adminRoutes.use(webhookLogRoutes);
 
 // Click-to-call (Knowlarity)
 adminRoutes.use(callRoutes);
+
+// Ground Call Logs
+adminRoutes.use(groundCallRoutes);
 
 /** Schema Visualizer */
 adminRoutes.use(schemaVisualizerRoutes);

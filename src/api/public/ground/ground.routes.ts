@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { isValidObjectId } from "mongoose";
+import { isValidObjectId, Types } from "mongoose";
 import { R } from "src/utils/response-helpers";
 import { createElysia } from "src/utils/createElysia";
 import { customError } from "src/utils/AppErr";
@@ -8,6 +8,7 @@ import Clinic from "src/models/clicknic/Clinic";
 import Volunteer from "src/models/clicknic/Volunteer";
 import Village from "src/models/clicknic/Village";
 import Patient from "src/models/clicknic/Patient";
+import GroundPatientCall from "src/models/clicknic/GroundPatientCall";
 import Wati from "src/utils/Wati";
 
 /**
@@ -74,6 +75,28 @@ const startOfToday = () => {
 	d.setHours(0, 0, 0, 0);
 	return d;
 };
+
+const patientCallView = (
+	call: any,
+	patient: any,
+	attemptCount: number,
+) => ({
+	_id: String(call._id),
+	patient: {
+		_id: String(patient._id),
+		...(patient.id !== undefined && { id: patient.id }),
+		name: patient.name,
+		phone: patient.phone,
+	},
+	outcome: call.outcome,
+	...(call.durationSeconds !== undefined && {
+		durationSeconds: call.durationSeconds,
+	}),
+	...(call.note && { note: call.note }),
+	createdAt: new Date(call.createdAt).toISOString(),
+	attemptCount,
+	repeated: attemptCount > 1,
+});
 
 export default createElysia({ prefix: schema.meta.name }).guard(
 	{ detail: { tags: ["public-ground"] } },
@@ -296,5 +319,148 @@ export default createElysia({ prefix: schema.meta.name }).guard(
 					});
 				},
 				schema.myPatients,
+			)
+			.post(
+				"/calls",
+				async ({ body, volunteer }) => {
+					const v = volunteer!;
+					if (!isValidObjectId(body.patientId)) {
+						return customError("Invalid patient");
+					}
+
+					const patient = await Patient.findOne({
+						_id: body.patientId,
+						clinic: v.clinic,
+						volunteer: v._id,
+						deleted: false,
+					})
+						.select("_id id name phone")
+						.lean();
+					if (!patient) return customError("Invalid patient");
+
+					const call = await GroundPatientCall.create({
+						clinic: v.clinic,
+						tenant: v.tenant,
+						patient: patient._id,
+						volunteer: v._id,
+						outcome: body.outcome,
+						...(body.durationSeconds !== undefined && {
+							durationSeconds: body.durationSeconds,
+						}),
+						...(body.note?.trim() && { note: body.note.trim() }),
+					});
+					const attemptCount = await GroundPatientCall.countDocuments({
+						clinic: v.clinic,
+						volunteer: v._id,
+						patient: patient._id,
+					});
+
+					await Volunteer.updateOne(
+						{ _id: v._id },
+						{ last_active_at: new Date() },
+					);
+
+					return R(
+						"call recorded",
+						patientCallView(call, patient, attemptCount),
+					);
+				},
+				schema.recordCall,
+			)
+			.get(
+				"/calls",
+				async ({ query, volunteer }) => {
+					const v = volunteer!;
+					const page = Math.max(
+						0,
+						Number.parseInt(query.page || "0", 10) || 0,
+					);
+					const size = Math.max(
+						1,
+						Math.min(100, Number.parseInt(query.size || "10", 10) || 10),
+					);
+					const filter: Record<string, any> = {
+						clinic: v.clinic,
+						tenant: v.tenant,
+						volunteer: v._id,
+					};
+					if (query.patientId) {
+						if (!isValidObjectId(query.patientId)) {
+							return customError("Invalid patient");
+						}
+						filter.patient = new Types.ObjectId(query.patientId);
+					}
+
+					let repeatedPatientIds: any[] | undefined;
+					if (query.repeatedOnly === "true") {
+						const repeated = await GroundPatientCall.aggregate([
+							{ $match: filter },
+							{ $group: { _id: "$patient", attempts: { $sum: 1 } } },
+							{ $match: { attempts: { $gt: 1 } } },
+							{ $project: { _id: 1 } },
+						]);
+						repeatedPatientIds = repeated.map((entry) => entry._id);
+					}
+
+					const callFilter: Record<string, any> = { ...filter };
+					if (query.outcome) callFilter.outcome = query.outcome;
+					if (repeatedPatientIds) {
+						callFilter.patient = { $in: repeatedPatientIds };
+					}
+
+					const [calls, total] =
+						repeatedPatientIds?.length === 0
+							? [[], 0]
+							: await Promise.all([
+									GroundPatientCall.find(callFilter)
+										.populate("patient", "id name phone")
+										.sort({ createdAt: -1 })
+										.skip(page * size)
+										.limit(size)
+										.lean(),
+									GroundPatientCall.countDocuments(callFilter),
+								]);
+
+					const patientIds = [
+						...new Set(calls.map((call: any) => String(call.patient._id))),
+					];
+					const attemptCounts = await GroundPatientCall.aggregate([
+						{
+							$match: {
+								clinic: v.clinic,
+								volunteer: v._id,
+								patient: {
+									$in: patientIds.map((id) => new Types.ObjectId(id)),
+								},
+							},
+						},
+						{ $group: { _id: "$patient", attempts: { $sum: 1 } } },
+					]);
+					const attemptCountByPatient = new Map(
+						attemptCounts.map((entry: any) => [
+							String(entry._id),
+							entry.attempts,
+						]),
+					);
+
+					return R(
+						"call history",
+						calls.map((call: any) =>
+							patientCallView(
+								call,
+								call.patient,
+								attemptCountByPatient.get(String(call.patient._id)) ?? 0,
+							),
+						),
+						true,
+						{
+							pages: Math.ceil(total / size),
+							total,
+							page,
+							size,
+						},
+					);
+				},
+				schema.listCalls,
 			),
 );
