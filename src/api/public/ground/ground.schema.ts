@@ -121,6 +121,10 @@ export default {
 			),
 			durationSeconds: t.Optional(t.Integer({ minimum: 0, maximum: 86400 })),
 			note: t.Optional(t.String({ maxLength: 500 })),
+			/** Device-made id; a repeat upload with the same id is not saved twice. */
+			clientId: t.Optional(t.String({ maxLength: 64 })),
+			/** When the sevak tapped call (ISO). Lets calls made offline keep their time. */
+			calledAt: t.Optional(t.String()),
 		}),
 		response: ok(callSchema, `${name} record call response`),
 		detail: { operationId: "recordPatientCall" },

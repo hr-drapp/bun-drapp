@@ -8,6 +8,7 @@ import Volunteer from "src/models/clicknic/Volunteer";
 import { normalizeQuery } from "src/utils/access-grants";
 import { createElysia } from "src/utils/createElysia";
 import { R } from "src/utils/response-helpers";
+import { buildDateRange, buildGroundReport } from "./ground-call.report";
 import schema from "./ground-call.schema";
 
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -29,20 +30,6 @@ const patientPopulate = {
 const volunteerPopulate = {
 	path: "volunteer",
 	select: "_id name phone",
-};
-
-const buildDateRange = (from?: string, to?: string) => {
-	if (!from && !to) return undefined;
-	const range: Record<string, Date> = {};
-	if (from) {
-		const d = moment(from, "YYYY-MM-DD", true);
-		if (d.isValid()) range.$gte = d.startOf("day").toDate();
-	}
-	if (to) {
-		const d = moment(to, "YYYY-MM-DD", true);
-		if (d.isValid()) range.$lte = d.endOf("day").toDate();
-	}
-	return Object.keys(range).length ? range : undefined;
 };
 
 const buildCallFilter = async (
@@ -322,6 +309,15 @@ export default createElysia({ prefix: schema.meta.name }).guard(
 					});
 				},
 				schema.insight,
+			)
+			.get(
+				"/report",
+				async ({ query, user }) =>
+					R(
+						`${schema.meta.name} report`,
+						await buildGroundReport(scopeFilter(user), query),
+					),
+				schema.report,
 			)
 			.get(
 				"/volunteers",

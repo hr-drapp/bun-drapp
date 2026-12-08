@@ -141267,7 +141267,7 @@ WD9f
 
 // node_modules/ioredis/built/utils/index.js
 var require_utils12 = __commonJS(function(exports) {
-  var __dirname = "C:\\gagan\\clinic\\bun-drapp\\node_modules\\ioredis\\built\\utils";
+  var __dirname = "/Users/harsh/Documents/code/drapp/clicknic-stack/bun-drapp/node_modules/ioredis/built/utils";
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.noop = exports.defaults = exports.Debug = exports.getPackageMeta = exports.zipMap = exports.CONNECTION_CLOSED_ERROR_MSG = exports.shuffle = exports.sample = exports.resolveTLSProfile = exports.parseURL = exports.optimizeErrorStack = exports.toArg = exports.convertMapToArray = exports.convertObjectToArray = exports.timeout = exports.packObject = exports.isInt = exports.wrapMultiResult = exports.convertBufferToString = undefined;
   var fs_1 = __require("fs");
@@ -141553,7 +141553,7 @@ var require_argumentParsers = __commonJS(function(exports) {
 
 // node_modules/ioredis/built/Command.js
 var require_Command = __commonJS(function(exports) {
-  var __dirname = "C:\\gagan\\clinic\\bun-drapp\\node_modules\\ioredis\\built";
+  var __dirname = "/Users/harsh/Documents/code/drapp/clicknic-stack/bun-drapp/node_modules/ioredis/built";
   Object.defineProperty(exports, "__esModule", { value: true });
   var commands_1 = require_built();
   var calculateSlot = require_lib7();
@@ -198549,12 +198549,13 @@ var call_routes_default = createElysia({ prefix: call_schema_default.meta.name }
 }, call_schema_default.patient));
 
 // src/api/admin/ground-call/ground-call.routes.ts
-var import_moment7 = __toESM(require_moment());
-var import_mongoose7 = __toESM(require_mongoose2());
+var import_moment8 = __toESM(require_moment());
+var import_mongoose8 = __toESM(require_mongoose2());
 
 // src/models/clicknic/GroundPatientCall.ts
 var import_typegoose19 = __toESM(require_typegoose());
 var GROUND_CALL_OUTCOMES = [
+  "dialed",
   "answered",
   "no_answer",
   "busy",
@@ -198593,14 +198594,139 @@ __legacyDecorateClassTS([
   import_typegoose19.prop({ trim: true, maxlength: 500 }),
   __legacyMetadataTS("design:type", String)
 ], GroundPatientCallClass.prototype, "note", undefined);
+__legacyDecorateClassTS([
+  import_typegoose19.prop({ trim: true, maxlength: 64 }),
+  __legacyMetadataTS("design:type", String)
+], GroundPatientCallClass.prototype, "clientId", undefined);
 GroundPatientCallClass = __legacyDecorateClassTS([
   import_typegoose19.index({ clinic: 1, volunteer: 1, createdAt: -1 }),
   import_typegoose19.index({ clinic: 1, volunteer: 1, patient: 1, createdAt: -1 }),
+  import_typegoose19.index({ volunteer: 1, clientId: 1 }, { sparse: true }),
   import_typegoose19.modelOptions({
     schemaOptions: { collection: "ground_patient_call", timestamps: true }
   })
 ], GroundPatientCallClass);
 var GroundPatientCall_default = import_typegoose19.getModelForClass(GroundPatientCallClass);
+
+// src/api/admin/ground-call/ground-call.report.ts
+var import_moment7 = __toESM(require_moment());
+var import_mongoose7 = __toESM(require_mongoose2());
+var toObjectId = (value) => typeof value === "string" && import_mongoose7.isValidObjectId(value) ? new import_mongoose7.Types.ObjectId(value) : value;
+var buildDateRange = (from, to) => {
+  if (!from && !to)
+    return;
+  const range = {};
+  if (from) {
+    const d = import_moment7.default(from, "YYYY-MM-DD", true);
+    if (d.isValid())
+      range.$gte = d.startOf("day").toDate();
+  }
+  if (to) {
+    const d = import_moment7.default(to, "YYYY-MM-DD", true);
+    if (d.isValid())
+      range.$lte = d.endOf("day").toDate();
+  }
+  return Object.keys(range).length ? range : undefined;
+};
+var repeatsOf = { $max: [0, { $subtract: ["$attempts", 1] }] };
+async function buildGroundReport(rawScope, query) {
+  const scope = {
+    tenant: toObjectId(rawScope.tenant),
+    clinic: toObjectId(rawScope.clinic)
+  };
+  const createdAt = buildDateRange(query.from, query.to);
+  const volunteerId = query.volunteer && import_mongoose7.isValidObjectId(query.volunteer) ? new import_mongoose7.Types.ObjectId(query.volunteer) : undefined;
+  const patientMatch = {
+    ...scope,
+    deleted: { $ne: true },
+    volunteer: volunteerId ?? { $exists: true, $ne: null },
+    ...createdAt && { createdAt }
+  };
+  const callMatch = {
+    ...scope,
+    ...volunteerId && { volunteer: volunteerId },
+    ...createdAt && { createdAt }
+  };
+  const [registered, callFacets, sevaks] = await Promise.all([
+    Patient_default.aggregate([
+      { $match: patientMatch },
+      { $group: { _id: "$volunteer", count: { $sum: 1 } } }
+    ]),
+    GroundPatientCall_default.aggregate([
+      { $match: callMatch },
+      {
+        $facet: {
+          bySevak: [
+            {
+              $group: {
+                _id: { volunteer: "$volunteer", patient: "$patient" },
+                attempts: { $sum: 1 }
+              }
+            },
+            {
+              $group: {
+                _id: "$_id.volunteer",
+                total_calls: { $sum: "$attempts" },
+                unique_patients_called: { $sum: 1 },
+                repeated_calls: { $sum: repeatsOf }
+              }
+            }
+          ],
+          overall: [
+            { $group: { _id: "$patient", attempts: { $sum: 1 } } },
+            {
+              $group: {
+                _id: null,
+                total_calls: { $sum: "$attempts" },
+                unique_patients_called: { $sum: 1 },
+                repeated_calls: { $sum: repeatsOf },
+                repeated_patients: {
+                  $sum: { $cond: [{ $gt: ["$attempts", 1] }, 1, 0] }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]),
+    Volunteer_default.find({ ...scope, ...volunteerId && { _id: volunteerId } }).select("_id name phone deleted last_active_at").lean()
+  ]);
+  const registeredBySevak = new Map(registered.map((r) => [String(r._id), r.count]));
+  const facet = callFacets[0] ?? { bySevak: [], overall: [] };
+  const callsBySevak = new Map(facet.bySevak.map((c) => [String(c._id), c]));
+  const overall = facet.overall[0] ?? {
+    total_calls: 0,
+    unique_patients_called: 0,
+    repeated_calls: 0,
+    repeated_patients: 0
+  };
+  const by_sevak = sevaks.map((s) => {
+    const id = String(s._id);
+    const calls = callsBySevak.get(id);
+    return {
+      volunteer_id: id,
+      name: s.name ?? "",
+      phone: s.phone ?? "",
+      registered_patients: registeredBySevak.get(id) ?? 0,
+      total_calls: calls?.total_calls ?? 0,
+      unique_patients_called: calls?.unique_patients_called ?? 0,
+      repeated_calls: calls?.repeated_calls ?? 0,
+      last_active_at: s.last_active_at ? new Date(s.last_active_at).toISOString() : null,
+      deleted: !!s.deleted
+    };
+  }).filter((s) => !s.deleted || s.registered_patients || s.total_calls).map(({ deleted, ...rest }) => rest).sort((a, b) => b.registered_patients - a.registered_patients || b.total_calls - a.total_calls || a.name.localeCompare(b.name));
+  return {
+    summary: {
+      registered_patients: [...registeredBySevak.values()].reduce((sum, n) => sum + n, 0),
+      total_calls: overall.total_calls,
+      unique_patients_called: overall.unique_patients_called,
+      repeated_calls: overall.repeated_calls,
+      repeated_patients: overall.repeated_patients,
+      active_sevaks: by_sevak.filter((s) => s.registered_patients > 0 || s.total_calls > 0).length
+    },
+    by_sevak
+  };
+}
 
 // src/api/admin/ground-call/ground-call.schema.ts
 var name16 = "ground-call";
@@ -198650,6 +198776,24 @@ var insightSchema3 = t2.Object({
   repeated_calls: t2.Number(),
   repeated_patients: t2.Number(),
   today_calls: t2.Number()
+});
+var reportSummarySchema = t2.Object({
+  registered_patients: t2.Number(),
+  total_calls: t2.Number(),
+  unique_patients_called: t2.Number(),
+  repeated_calls: t2.Number(),
+  repeated_patients: t2.Number(),
+  active_sevaks: t2.Number()
+});
+var reportSevakSchema = t2.Object({
+  volunteer_id: t2.String(),
+  name: t2.String(),
+  phone: t2.String(),
+  registered_patients: t2.Number(),
+  total_calls: t2.Number(),
+  unique_patients_called: t2.Number(),
+  repeated_calls: t2.Number(),
+  last_active_at: t2.Optional(t2.Union([t2.String(), t2.Null()]))
 });
 var volunteerOptionSchema = t2.Object({
   _id: t2.String(),
@@ -198706,6 +198850,24 @@ var ground_call_schema_default = {
     },
     detail: { operationId: "insight" }
   },
+  report: {
+    query: t2.Object({
+      from: t2.Optional(t2.String()),
+      to: t2.Optional(t2.String()),
+      volunteer: t2.Optional(t2.String())
+    }),
+    response: {
+      200: t2.Object({
+        status: t2.Boolean(),
+        message: t2.String(),
+        data: t2.Object({
+          summary: reportSummarySchema,
+          by_sevak: t2.Array(reportSevakSchema)
+        })
+      }, { description: `${name16} report response` })
+    },
+    detail: { operationId: "report" }
+  },
   volunteers: {
     response: {
       200: t2.Object({
@@ -198750,28 +198912,12 @@ var volunteerPopulate = {
   path: "volunteer",
   select: "_id name phone"
 };
-var buildDateRange = (from, to) => {
-  if (!from && !to)
-    return;
-  const range = {};
-  if (from) {
-    const d = import_moment7.default(from, "YYYY-MM-DD", true);
-    if (d.isValid())
-      range.$gte = d.startOf("day").toDate();
-  }
-  if (to) {
-    const d = import_moment7.default(to, "YYYY-MM-DD", true);
-    if (d.isValid())
-      range.$lte = d.endOf("day").toDate();
-  }
-  return Object.keys(range).length ? range : undefined;
-};
 var buildCallFilter = async (query, scope) => {
   const baseScope = { ...scope };
   if (query.volunteer) {
-    if (!import_mongoose7.isValidObjectId(query.volunteer))
+    if (!import_mongoose8.isValidObjectId(query.volunteer))
       return { filter: {}, empty: true };
-    baseScope.volunteer = new import_mongoose7.Types.ObjectId(query.volunteer);
+    baseScope.volunteer = new import_mongoose8.Types.ObjectId(query.volunteer);
   }
   const createdAt = buildDateRange(query.from, query.to);
   if (createdAt)
@@ -198897,7 +199043,7 @@ var ground_call_routes_default = createElysia({ prefix: ground_call_schema_defau
     GroundPatientCall_default.countDocuments(filter)
   ]);
   const patientIds = [
-    ...new Set(calls.map((c) => c.patient?._id).filter(Boolean).map((id) => new import_mongoose7.Types.ObjectId(id)))
+    ...new Set(calls.map((c) => c.patient?._id).filter(Boolean).map((id) => new import_mongoose8.Types.ObjectId(id)))
   ];
   const attemptCounts = await getAttemptCounts(scope, patientIds);
   const list = plain2(enrichCalls(calls, attemptCounts));
@@ -198909,7 +199055,7 @@ var ground_call_routes_default = createElysia({ prefix: ground_call_schema_defau
   });
 }, ground_call_schema_default.list).get("/insight", async ({ user }) => {
   const scope = scopeFilter3(user);
-  const startOfDay = import_moment7.default().startOf("day").toDate();
+  const startOfDay = import_moment8.default().startOf("day").toDate();
   const [grouped, todayCalls] = await Promise.all([
     GroundPatientCall_default.aggregate([
       { $match: scope },
@@ -198946,7 +199092,7 @@ var ground_call_routes_default = createElysia({ prefix: ground_call_schema_defau
     repeated_patients: summary.repeated_patients,
     today_calls: todayCalls
   });
-}, ground_call_schema_default.insight).get("/volunteers", async ({ user }) => {
+}, ground_call_schema_default.insight).get("/report", async ({ query, user }) => R3(`${ground_call_schema_default.meta.name} report`, await buildGroundReport(scopeFilter3(user), query)), ground_call_schema_default.report).get("/volunteers", async ({ user }) => {
   const scope = scopeFilter3(user);
   const list = await Volunteer_default.find({ ...scope, deleted: false }).select("_id name phone").sort({ name: 1 }).lean();
   return R3(`${ground_call_schema_default.meta.name} volunteers`, plain2(list));
@@ -198958,7 +199104,7 @@ var ground_call_routes_default = createElysia({ prefix: ground_call_schema_defau
   }
   const calls = await GroundPatientCall_default.find(filter).populate(patientPopulate2).populate(volunteerPopulate).sort({ createdAt: -1 }).lean();
   const patientIds = [
-    ...new Set(calls.map((c) => c.patient?._id).filter(Boolean).map((id) => new import_mongoose7.Types.ObjectId(id)))
+    ...new Set(calls.map((c) => c.patient?._id).filter(Boolean).map((id) => new import_mongoose8.Types.ObjectId(id)))
   ];
   const attemptCounts = await getAttemptCounts(scope, patientIds);
   const enriched = plain2(enrichCalls(calls, attemptCounts));
@@ -199794,7 +199940,7 @@ webhookRoutes.use(bolna_routes_default);
 webhookRoutes.use(vobiz_routes_default);
 
 // src/api/public/ground/ground.routes.ts
-var import_mongoose8 = __toESM(require_mongoose2());
+var import_mongoose9 = __toESM(require_mongoose2());
 import { randomUUID } from "crypto";
 
 // src/api/public/ground/ground.schema.ts
@@ -199898,7 +200044,9 @@ var ground_schema_default = {
       patientId: t2.String(),
       outcome: t2.Union(GROUND_CALL_OUTCOMES.map((outcome) => t2.Literal(outcome))),
       durationSeconds: t2.Optional(t2.Integer({ minimum: 0, maximum: 86400 })),
-      note: t2.Optional(t2.String({ maxLength: 500 }))
+      note: t2.Optional(t2.String({ maxLength: 500 })),
+      clientId: t2.Optional(t2.String({ maxLength: 64 })),
+      calledAt: t2.Optional(t2.String())
     }),
     response: ok(callSchema, `${name20} record call response`),
     detail: { operationId: "recordPatientCall" }
@@ -203497,9 +203645,22 @@ var normalizePhone2 = (raw) => {
 };
 var escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var toJSON = (doc) => JSON.parse(JSON.stringify(doc));
+var parseCalledAt = (raw) => {
+  if (!raw)
+    return;
+  const at = new Date(raw);
+  const now = Date.now();
+  if (Number.isNaN(at.getTime()))
+    return;
+  if (at.getTime() > now + 5 * 60000)
+    return;
+  if (at.getTime() < now - 60 * 24 * 60 * 60000)
+    return;
+  return at;
+};
 var resolveClinic = async (c) => {
   if (c) {
-    const byKey = import_mongoose8.isValidObjectId(c) ? await Clinic_default.findById(c).lean() : /^\d+$/.test(c) ? await Clinic_default.findOne({ id: Number(c) }).lean() : null;
+    const byKey = import_mongoose9.isValidObjectId(c) ? await Clinic_default.findById(c).lean() : /^\d+$/.test(c) ? await Clinic_default.findOne({ id: Number(c) }).lean() : null;
     if (byKey)
       return byKey;
   }
@@ -203628,7 +203789,7 @@ var ground_routes_default = createElysia({ prefix: ground_schema_default.meta.na
   const name = body.name.trim().replace(/\s+/g, " ");
   let village;
   if (body.village) {
-    if (!import_mongoose8.isValidObjectId(body.village))
+    if (!import_mongoose9.isValidObjectId(body.village))
       return customError("गाँव सही नहीं है");
     const found = await Village_default.exists({
       _id: body.village,
@@ -203690,7 +203851,7 @@ var ground_routes_default = createElysia({ prefix: ground_schema_default.meta.na
   });
 }, ground_schema_default.myPatients).post("/calls", async ({ body, volunteer }) => {
   const v = volunteer;
-  if (!import_mongoose8.isValidObjectId(body.patientId)) {
+  if (!import_mongoose9.isValidObjectId(body.patientId)) {
     return customError("Invalid patient");
   }
   const patient = await Patient_default.findOne({
@@ -203701,7 +203862,12 @@ var ground_routes_default = createElysia({ prefix: ground_schema_default.meta.na
   }).select("_id id name phone").lean();
   if (!patient)
     return customError("Invalid patient");
-  const call = await GroundPatientCall_default.create({
+  const clientId = body.clientId?.trim() || undefined;
+  const existing = clientId ? await GroundPatientCall_default.findOne({
+    volunteer: v._id,
+    clientId
+  }).lean() : null;
+  const call = existing ?? await GroundPatientCall_default.create({
     clinic: v.clinic,
     tenant: v.tenant,
     patient: patient._id,
@@ -203710,7 +203876,11 @@ var ground_routes_default = createElysia({ prefix: ground_schema_default.meta.na
     ...body.durationSeconds !== undefined && {
       durationSeconds: body.durationSeconds
     },
-    ...body.note?.trim() && { note: body.note.trim() }
+    ...body.note?.trim() && { note: body.note.trim() },
+    ...clientId && { clientId },
+    ...parseCalledAt(body.calledAt) && {
+      createdAt: parseCalledAt(body.calledAt)
+    }
   });
   const attemptCount = await GroundPatientCall_default.countDocuments({
     clinic: v.clinic,
@@ -203729,10 +203899,10 @@ var ground_routes_default = createElysia({ prefix: ground_schema_default.meta.na
     volunteer: v._id
   };
   if (query.patientId) {
-    if (!import_mongoose8.isValidObjectId(query.patientId)) {
+    if (!import_mongoose9.isValidObjectId(query.patientId)) {
       return customError("Invalid patient");
     }
-    filter.patient = new import_mongoose8.Types.ObjectId(query.patientId);
+    filter.patient = new import_mongoose9.Types.ObjectId(query.patientId);
   }
   let repeatedPatientIds;
   if (query.repeatedOnly === "true") {
@@ -203763,7 +203933,7 @@ var ground_routes_default = createElysia({ prefix: ground_schema_default.meta.na
         clinic: v.clinic,
         volunteer: v._id,
         patient: {
-          $in: patientIds.map((id) => new import_mongoose8.Types.ObjectId(id))
+          $in: patientIds.map((id) => new import_mongoose9.Types.ObjectId(id))
         }
       }
     },

@@ -33,6 +33,17 @@ const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const toJSON = <T>(doc: T): any => JSON.parse(JSON.stringify(doc));
 
+/** Device call time, accepted only if it is within the last 60 days and not in the future. */
+const parseCalledAt = (raw?: string) => {
+	if (!raw) return undefined;
+	const at = new Date(raw);
+	const now = Date.now();
+	if (Number.isNaN(at.getTime())) return undefined;
+	if (at.getTime() > now + 5 * 60_000) return undefined;
+	if (at.getTime() < now - 60 * 24 * 60 * 60_000) return undefined;
+	return at;
+};
+
 /** `c` may be the clinic's numeric id or its _id; falls back to the default clinic. */
 const resolveClinic = async (c?: string) => {
 	if (c) {
@@ -338,17 +349,31 @@ export default createElysia({ prefix: schema.meta.name }).guard(
 						.lean();
 					if (!patient) return customError("Invalid patient");
 
-					const call = await GroundPatientCall.create({
-						clinic: v.clinic,
-						tenant: v.tenant,
-						patient: patient._id,
-						volunteer: v._id,
-						outcome: body.outcome,
-						...(body.durationSeconds !== undefined && {
-							durationSeconds: body.durationSeconds,
-						}),
-						...(body.note?.trim() && { note: body.note.trim() }),
-					});
+					const clientId = body.clientId?.trim() || undefined;
+					const existing = clientId
+						? await GroundPatientCall.findOne({
+								volunteer: v._id,
+								clientId,
+							}).lean()
+						: null;
+
+					const call =
+						existing ??
+						(await GroundPatientCall.create({
+							clinic: v.clinic,
+							tenant: v.tenant,
+							patient: patient._id,
+							volunteer: v._id,
+							outcome: body.outcome,
+							...(body.durationSeconds !== undefined && {
+								durationSeconds: body.durationSeconds,
+							}),
+							...(body.note?.trim() && { note: body.note.trim() }),
+							...(clientId && { clientId }),
+							...(parseCalledAt(body.calledAt) && {
+								createdAt: parseCalledAt(body.calledAt),
+							}),
+						}));
 					const attemptCount = await GroundPatientCall.countDocuments({
 						clinic: v.clinic,
 						volunteer: v._id,

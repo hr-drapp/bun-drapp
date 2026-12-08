@@ -63,6 +63,26 @@ const insightSchema = t.Object({
 	today_calls: t.Number(),
 });
 
+const reportSummarySchema = t.Object({
+	registered_patients: t.Number(),
+	total_calls: t.Number(),
+	unique_patients_called: t.Number(),
+	repeated_calls: t.Number(),
+	repeated_patients: t.Number(),
+	active_sevaks: t.Number(),
+});
+
+const reportSevakSchema = t.Object({
+	volunteer_id: t.String(),
+	name: t.String(),
+	phone: t.String(),
+	registered_patients: t.Number(),
+	total_calls: t.Number(),
+	unique_patients_called: t.Number(),
+	repeated_calls: t.Number(),
+	last_active_at: t.Optional(t.Union([t.String(), t.Null()])),
+});
+
 const volunteerOptionSchema = t.Object({
 	_id: t.String(),
 	name: t.String(),
@@ -126,6 +146,27 @@ export default {
 			),
 		},
 		detail: { operationId: "insight" },
+	},
+	report: {
+		query: t.Object({
+			from: t.Optional(t.String()),
+			to: t.Optional(t.String()),
+			volunteer: t.Optional(t.String()),
+		}),
+		response: {
+			200: t.Object(
+				{
+					status: t.Boolean(),
+					message: t.String(),
+					data: t.Object({
+						summary: reportSummarySchema,
+						by_sevak: t.Array(reportSevakSchema),
+					}),
+				},
+				{ description: `${name} report response` },
+			),
+		},
+		detail: { operationId: "report" },
 	},
 	volunteers: {
 		response: {
